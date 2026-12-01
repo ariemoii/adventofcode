@@ -23,8 +23,42 @@ using namespace std;
 constexpr int INF = INT_MAX;
 constexpr ll LLINF = LONG_LONG_MAX;
 
+vl histogram;
+
 int main()
 {
+  histogram.resize(1000);
+  ll x;
+  while (cin >> x)
+  {
+    histogram[x]++;
+  }
+  ll firstMax, secondMax, thirdMax;
+  ll freqFirst = 0, freqSec = 0, freqThird = 0;
 
-    return 0;
+  for (int i = 0; i < histogram.size(); i++)
+  {
+    if (histogram[i] > freqThird)
+    {
+      thirdMax = i;
+      freqThird = histogram[i];
+    }
+    if (freqThird > freqSec)
+    {
+      swap(freqThird, freqSec);
+      swap(secondMax, thirdMax);
+    }
+    if (freqSec > freqFirst)
+    {
+      swap(freqFirst, freqSec);
+      swap(firstMax, secondMax);
+    }
+    if (freqThird > freqFirst)
+    {
+      swap(freqThird, freqFirst);
+      swap(firstMax, thirdMax);
+    }
+  }
+  cout << firstMax * secondMax * thirdMax << endl;
+  return 0;
 }
