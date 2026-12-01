@@ -26,5 +26,5 @@ constexpr ll LLINF = LONG_LONG_MAX;
 int main()
 {
 
-  return 0;
+    return 0;
 }
