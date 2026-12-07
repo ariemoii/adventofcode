@@ -1,5 +1,13 @@
 #include <bits/stdc++.h>
+
+#include "absl/log/globals.h"
+#include "absl/log/log.h"
+#include "ortools/base/init_google.h"
+#include "ortools/init/init.h"
+#include "ortools/linear_solver/linear_solver.h"
+
 using namespace std;
+using namespace operations_research;
 
 #define ll long long
 #define ull unsigned ll
@@ -54,6 +62,7 @@ struct Location
   string ID;
   vector<Operation> allOperations;
   WHATIS type = WHATIS::NO_TYPE;
+  int place;
 };
 
 unordered_map<string, Location>
@@ -110,6 +119,7 @@ void readInput()
     cin.get();
     cin >> y;
     Location &loc = allLocs[ID];
+    loc.ID = ID;
     loc.x = x;
     loc.y = y;
     loc.type = WHATIS::AT;
@@ -159,20 +169,8 @@ void solve()
       // we know the location directly
       continue;
     }
-    if (loc.first == "X")
-    {
-      cout << "founfd X" << endl;
-    }
     for (auto &ops : loc.second.allOperations)
     {
-      if (loc.first == "X")
-      {
-        cout << "its deps are" << endl;
-        for (auto &dep : ops.dependencies)
-        {
-          cout << dep << endl;
-        }
-      }
       if (allDepsKnown(ops.dependencies))
       {
         knownLocations.insert(loc.first);
@@ -203,6 +201,16 @@ void solve()
   }
 }
 
+struct variable
+{
+  MPVariable *x;
+  MPVariable *y;
+};
+
+vector<variable> vars;
+
+vector<Location> realLocs;
+
 int main()
 {
   char c;
@@ -220,8 +228,84 @@ int main()
     sizeFirst = knownLocations.size();
     solve();
   } while (sizeFirst < knownLocations.size());
-  Location &loc = allLocs["X"];
-  cout << loc.x << ' ' << loc.y << endl;
+
+  unique_ptr<MPSolver> solver(MPSolver::CreateSolver("GLOP"));
+
+  vars.resize(allLocs.size());
+
+  for (auto &loc : allLocs)
+  {
+    loc.second.place = realLocs.size();
+    realLocs.push_back(loc.second);
+  }
+
+  for (int i = 0; i < realLocs.size(); i++)
+  {
+    vars[i].x = solver->MakeNumVar(-999999, 10000000, realLocs[i].ID + "x");
+    vars[i].y = solver->MakeNumVar(-999999, 10000000, realLocs[i].ID + "y");
+  }
+
+  for (int i = 0; i < realLocs.size(); i++)
+  {
+    Location &loc = realLocs[i];
+    if (knownLocations.count(loc.ID))
+    {
+      MPConstraint *const ct1 = solver->MakeRowConstraint(loc.x, loc.x);
+      ct1->SetCoefficient(vars[loc.place].x, 1);
+      MPConstraint *const ct2 = solver->MakeRowConstraint(loc.y, loc.y);
+      ct2->SetCoefficient(vars[loc.place].y, 1);
+    }
+    for (auto &op : loc.allOperations)
+    {
+      if (op.type == WHATIS::BETWEEN)
+      {
+        MPConstraint *const avgx = solver->MakeRowConstraint(0, 0);
+        avgx->SetCoefficient(vars[allLocs[op.IDBetween1].place].x, 1);
+        avgx->SetCoefficient(vars[allLocs[op.IDBetween2].place].x, 1);
+        avgx->SetCoefficient(vars[loc.place].x, -2);
+        MPConstraint *const avgy = solver->MakeRowConstraint(0, 0);
+        avgy->SetCoefficient(vars[allLocs[op.IDBetween1].place].y, 1);
+        avgy->SetCoefficient(vars[allLocs[op.IDBetween2].place].y, 1);
+        avgy->SetCoefficient(vars[loc.place].y, -2);
+      }
+      if (op.type == WHATIS::FROM)
+      {
+        MPConstraint *const cx = solver->MakeRowConstraint(op.x, op.x);
+        cx->SetCoefficient(vars[loc.place].x, 1);
+        cx->SetCoefficient(vars[allLocs[op.IDFrom].place].x, -1);
+
+        MPConstraint *const cy = solver->MakeRowConstraint(op.y, op.y);
+        cy->SetCoefficient(vars[loc.place].y, 1);
+        cy->SetCoefficient(vars[allLocs[op.IDFrom].place].y, -1);
+      }
+      if (op.type == WHATIS::SIDE_OF_BETWEEN)
+      {
+        MPConstraint *const avgx = solver->MakeRowConstraint(0, 0);
+        avgx->SetCoefficient(vars[allLocs[op.IDMiddleBetween].place].x, 2);
+        avgx->SetCoefficient(vars[allLocs[op.IDOppositeBetween].place].x, -1);
+        avgx->SetCoefficient(vars[loc.place].x, -1);
+        MPConstraint *const avgy = solver->MakeRowConstraint(0, 0);
+        avgy->SetCoefficient(vars[allLocs[op.IDMiddleBetween].place].y, 2);
+        avgy->SetCoefficient(vars[allLocs[op.IDOppositeBetween].place].y, -1);
+        avgy->SetCoefficient(vars[loc.place].y, -1);
+      }
+    }
+  }
+
+  MPObjective *objective = solver->MutableObjective();
+  objective->SetMinimization();
+
+  solver->Solve();
+  for (auto &thing : allLocs)
+  {
+    if (thing.first == "X")
+    {
+      cout << vars[thing.second.place].x->solution_value() << ' ' << vars[thing.second.place].y->solution_value() << endl;
+    }
+  }
+
+  const double infinity = solver->infinity();
+
   return 0;
 }
 
